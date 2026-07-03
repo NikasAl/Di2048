@@ -1,7 +1,10 @@
 package ru.electronikas.diagonal;
 
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
@@ -18,18 +21,18 @@ import com.my.tracker.MyTrackerParams;
 
 import ru.electronikas.ads.AdController;
 import ru.electronikas.diagonal.listeners.PlatformListener;
+import ru.electronikas.diagonal.settings.Storage;
 
 /**
  * Android entry point.
  *
- * Removed in P0-8 (billing cleanup):
- *  - Payer field + initialization
- *  - onNewIntent() override (was only used by RuStore Billing deeplink)
- *  - removeAds(Product) implementation
- *  - imports of ru.electronikas.pay.* and Product
- *
- * Added:
- *  - showInterstitial() and showRewardVideo(Runnable) from new PlatformListener
+ * Smart review prompt (this commit):
+ *  - maybePromptReview() checks Storage.shouldPromptForReview() and if true,
+ *    shows a 3-button AlertDialog: Rate / Later / Never.
+ *  - 'Rate' opens the correct store (auto-detected: RuStore or Google Play).
+ *  - launchMarket() now auto-detects which store is installed and opens the
+ *    right listing. Previously it always used 'market://' which on some
+ *    devices only resolves to one store.
  */
 public class AndroidLauncher extends AndroidApplication implements PlatformListener {
     private AdController adController;
@@ -37,6 +40,10 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Track app launch for the smart review prompt (launchCount, firstLaunchTime).
+        // Called once per Activity creation = once per real app launch (not on game restart).
+        Storage.trackAppLaunch();
 
         MyTrackerParams trackerParams = MyTracker.getTrackerParams();
         MyTrackerConfig trackerConfig = MyTracker.getTrackerConfig();
@@ -61,11 +68,6 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
         setContentView(layout);
     }
 
-    /**
-     * P1-fix: forward lifecycle events to AdController so the banner refresh
-     * timer stops while paused and immediately reloads on resume (otherwise the
-     * banner stays blank/white after returning from background).
-     */
     @Override
     protected void onPause() {
         super.onPause();
@@ -84,8 +86,6 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
 
     @Override
     public void share() {
-        // share logic retained verbatim from the previous version
-        // (screenshot sharing via Intent.ACTION_SEND)
         Uri screenshotUri = Uri.fromFile(getFileStreamPath("mypixmap.png"));
         Intent sharingIntent = new Intent(Intent.ACTION_SEND);
         sharingIntent.setType("image/png");
@@ -105,17 +105,14 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
 
     @Override
     public void showBanner() {
-        // deprecated, banner lifecycle managed by AdController
     }
 
     @Override
     public void hideBanner() {
-        // deprecated, banner lifecycle managed by AdController
     }
 
     @Override
     public void showFullScr() {
-        // legacy alias — invoke rewarded without a callback
         adController.showRewardVideo(null);
     }
 
@@ -131,8 +128,50 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
 
     @Override
     public void onGameOver() {
-        // P1-4: AdController applies its own frequency cap (every 3rd game over, 2 min rate limit)
         adController.maybeShowInterstitialOnGameOver();
+    }
+
+    // =====================================================================
+    // Smart review prompt
+    // =====================================================================
+
+    @Override
+    public void maybePromptReview() {
+        if (!Storage.shouldPromptForReview()) {
+            return;
+        }
+        // Record the request immediately so we don't ask again for 7 days
+        // even if the user dismisses the dialog.
+        Storage.recordReviewRequest();
+        MyTracker.trackEvent("ReviewPromptShown");
+
+        runOnUiThread(() -> {
+            String title = getString(R.string.review_prompt_title);
+            String message = getString(R.string.review_prompt_message);
+            String rateBtn = getString(R.string.review_prompt_rate);
+            String laterBtn = getString(R.string.review_prompt_later);
+            String neverBtn = getString(R.string.review_prompt_never);
+
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setTitle(title)
+                    .setMessage(message)
+                    .setPositiveButton(rateBtn, (d, which) -> {
+                        Storage.setReviewDone(true);
+                        MyTracker.trackEvent("ReviewPromptAccepted");
+                        launchMarket();
+                    })
+                    .setNegativeButton(neverBtn, (d, which) -> {
+                        Storage.setReviewDeclined(true);
+                        MyTracker.trackEvent("ReviewPromptDeclined");
+                    })
+                    .setNeutralButton(laterBtn, (d, which) -> {
+                        // Do nothing — will ask again in 7 days (already recorded above)
+                        MyTracker.trackEvent("ReviewPromptLater");
+                    })
+                    .setCancelable(false)
+                    .create();
+            dialog.show();
+        });
     }
 
     @Override
@@ -140,14 +179,84 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
         MyTracker.trackEvent(eventId);
     }
 
+    // =====================================================================
+    // Store detection + market launcher
+    // =====================================================================
+
+    /**
+     * Detect which app store is installed and open the app's listing there.
+     *
+     * Priority:
+     *   1. RuStore  — if 'ru.rustore.sdk' package is installed
+     *   2. Google Play — if 'com.android.vending' package is installed
+     *   3. Fallback — try generic 'market://' intent, then web URLs
+     *
+     * Previously this always used 'market://details?id=...' which on some
+     * devices only resolves to one store (e.g. RuStore on Russian devices
+     * without Google Play, or Google Play on international devices without
+     * RuStore). Now we check which store is actually installed.
+     */
     private void launchMarket() {
-        Uri uri = Uri.parse("market://details?id=" + getPackageName());
-        Intent myAppLinkToMarket = new Intent(Intent.ACTION_VIEW, uri);
+        String packageName = getPackageName();
+
+        // 1. Try RuStore
+        if (isPackageInstalled("ru.rustore.sdk")) {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW);
+                intent.setData(Uri.parse("rustore://apps?package=" + packageName));
+                intent.setPackage("ru.rustore.sdk");
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+                return;
+            } catch (ActivityNotFoundException e) {
+                // RuStore app exists but can't handle this intent — fall through
+            }
+        }
+
+        // 2. Try Google Play
+        if (isPackageInstalled("com.android.vending")) {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW);
+                intent.setData(Uri.parse("market://details?id=" + packageName));
+                intent.setPackage("com.android.vending");
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+                return;
+            } catch (ActivityNotFoundException e) {
+                // GP app exists but can't handle — fall through
+            }
+        }
+
+        // 3. Try generic market:// (any store that registered for it)
         try {
-            startActivity(myAppLinkToMarket);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setData(Uri.parse("market://details?id=" + packageName));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+            return;
         } catch (ActivityNotFoundException e) {
-            runOnUiThread(() -> Toast.makeText(AndroidLauncher.this,
-                    " unable to find market app", Toast.LENGTH_LONG).show());
+            // No market app at all
+        }
+
+        // 4. Last resort: open Google Play web URL in browser
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setData(Uri.parse("https://play.google.com/store/apps/details?id=" + packageName));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            runOnUiThread(() -> Toast.makeText(this,
+                    "Unable to find market app", Toast.LENGTH_LONG).show());
+        }
+    }
+
+    /** Check if a package (app) is installed on the device. */
+    private boolean isPackageInstalled(String packageName) {
+        try {
+            getPackageManager().getPackageInfo(packageName, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
         }
     }
 

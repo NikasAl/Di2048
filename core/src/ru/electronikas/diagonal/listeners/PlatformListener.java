@@ -39,5 +39,18 @@ public interface PlatformListener {
      */
     void onGameOver();
 
+    /**
+     * Smart review prompt: check if the player is loyal enough (based on
+     * Storage.shouldPromptForReview), and if so, show a native dialog asking
+     * them to rate the app. The dialog has 3 options: Rate / Later / Never.
+     * 'Rate' opens the correct store (RuStore or Google Play, auto-detected).
+     * 'Later' dismisses and waits at least 7 days before asking again.
+     * 'Never' sets a flag so the prompt never appears again.
+     *
+     * Called from GameOverMenu after a game ends — a natural moment when
+     * the player has positive emotions from playing.
+     */
+    void maybePromptReview();
+
     void trackEvent(String eventId);
 }

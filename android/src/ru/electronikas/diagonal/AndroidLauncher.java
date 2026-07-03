@@ -41,10 +41,6 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Track app launch for the smart review prompt (launchCount, firstLaunchTime).
-        // Called once per Activity creation = once per real app launch (not on game restart).
-        Storage.trackAppLaunch();
-
         MyTrackerParams trackerParams = MyTracker.getTrackerParams();
         MyTrackerConfig trackerConfig = MyTracker.getTrackerConfig();
         MyTracker.initTracker("95574106897946621826", getApplication());
@@ -57,6 +53,11 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
         View gameView = initializeForView(new Di2048Game(this), config);
+
+        // Track app launch AFTER initializeForView() — Gdx.app is null before
+        // this call, and Storage.trackAppLaunch() uses Gdx.app.getPreferences().
+        Storage.trackAppLaunch();
+
         layout.setLayoutParams(new RelativeLayout.LayoutParams(
                 RelativeLayout.LayoutParams.MATCH_PARENT,
                 RelativeLayout.LayoutParams.MATCH_PARENT));

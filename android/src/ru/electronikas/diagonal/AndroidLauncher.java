@@ -1,18 +1,27 @@
 package ru.electronikas.diagonal;
 
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import com.badlogic.gdx.backends.android.AndroidApplication;
@@ -223,38 +232,189 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
         if (!Storage.shouldPromptForReview()) {
             return;
         }
-        // Record the request immediately so we don't ask again for 7 days
-        // even if the user dismisses the dialog.
         Storage.recordReviewRequest();
         MyTracker.trackEvent("ReviewPromptShown");
 
-        runOnUiThread(() -> {
-            String title = getString(R.string.review_prompt_title);
-            String message = getString(R.string.review_prompt_message);
-            String rateBtn = getString(R.string.review_prompt_rate);
-            String laterBtn = getString(R.string.review_prompt_later);
-            String neverBtn = getString(R.string.review_prompt_never);
+        runOnUiThread(() -> showReviewDialog());
+    }
 
-            AlertDialog dialog = new AlertDialog.Builder(this)
-                    .setTitle(title)
-                    .setMessage(message)
-                    .setPositiveButton(rateBtn, (d, which) -> {
-                        Storage.setReviewDone(true);
-                        MyTracker.trackEvent("ReviewPromptAccepted");
-                        launchMarket();
-                    })
-                    .setNegativeButton(neverBtn, (d, which) -> {
-                        Storage.setReviewDeclined(true);
-                        MyTracker.trackEvent("ReviewPromptDeclined");
-                    })
-                    .setNeutralButton(laterBtn, (d, which) -> {
-                        // Do nothing — will ask again in 7 days (already recorded above)
-                        MyTracker.trackEvent("ReviewPromptLater");
-                    })
-                    .setCancelable(false)
-                    .create();
-            dialog.show();
+    /**
+     * Custom-styled review dialog — replaces the default AlertDialog with a
+     * visually appealing dialog that matches the game's dark-navy theme.
+     *
+     * Features:
+     *   - Dark navy background (#1A1F33) with 24dp rounded corners
+     *   - Large star emoji in the title
+     *   - White title (bold, 20sp) + light-gray message (16sp)
+     *   - Three buttons in a horizontal row:
+     *       [ Never ]  [ Later ]  [ Rate ★ ] (green, prominent)
+     *   - Rate button is green (#4CAF50) to draw the eye
+     *   - Never button is muted gray to de-emphasize
+     *   - Later button is a subtle outline style
+     */
+    private void showReviewDialog() {
+        // Colors matching the game's palette
+        int bgColor = Color.parseColor("#1A1F33");      // dark navy (same as glClearColor)
+        int titleColor = Color.parseColor("#FFFFFF");
+        int msgColor = Color.parseColor("#B0BEC5");      // light blue-gray
+        int rateColor = Color.parseColor("#4CAF50");     // green
+        int laterColor = Color.parseColor("#37474F");    // dark blue-gray
+        int neverColor = Color.parseColor("#546E7A");    // muted gray-blue
+        int cornerRadius = dpToPx(24);
+
+        // --- Build the rounded background drawable ---
+        GradientDrawable bgDrawable = new GradientDrawable();
+        bgDrawable.setColor(bgColor);
+        bgDrawable.setCornerRadius(cornerRadius);
+        bgDrawable.setStroke(dpToPx(1), Color.parseColor("#304060")); // subtle border
+
+        // --- Build the content layout ---
+        int pad = dpToPx(24);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER_HORIZONTAL);
+        content.setPadding(pad, pad, pad, pad);
+        content.setBackground(bgDrawable);
+
+        // Star icon (emoji — works on Android 6+, we use the text star fallback)
+        TextView starView = new TextView(this);
+        starView.setText("★");
+        starView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 40);
+        starView.setTextColor(Color.parseColor("#FFD54F")); // warm gold
+        starView.setGravity(Gravity.CENTER);
+        starView.setPadding(0, 0, 0, dpToPx(8));
+        content.addView(starView);
+
+        // Title
+        TextView titleView = new TextView(this);
+        titleView.setText(getString(R.string.review_prompt_title));
+        titleView.setTextColor(titleColor);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        titleView.setTypeface(null, Typeface.BOLD);
+        titleView.setGravity(Gravity.CENTER);
+        titleView.setPadding(0, 0, 0, dpToPx(8));
+        content.addView(titleView);
+
+        // Message
+        TextView msgView = new TextView(this);
+        msgView.setText(getString(R.string.review_prompt_message));
+        msgView.setTextColor(msgColor);
+        msgView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        msgView.setGravity(Gravity.CENTER);
+        msgView.setPadding(0, 0, 0, dpToPx(20));
+        content.addView(msgView);
+
+        // --- Button row ---
+        LinearLayout buttonRow = new LinearLayout(this);
+        buttonRow.setOrientation(LinearLayout.HORIZONTAL);
+        buttonRow.setGravity(Gravity.CENTER);
+        buttonRow.setWeightSum(3);
+
+        LinearLayout.LayoutParams btnParams = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        btnParams.setMargins(dpToPx(4), 0, dpToPx(4), 0);
+
+        // "Never" button — muted, small
+        Button neverBtn = createDialogButton(
+                getString(R.string.review_prompt_never), neverColor, false);
+        neverBtn.setOnClickListener(v -> {
+            Storage.setReviewDeclined(true);
+            MyTracker.trackEvent("ReviewPromptDeclined");
+            dismissDialog();
         });
+
+        // "Later" button — outline style
+        Button laterBtn = createDialogButton(
+                getString(R.string.review_prompt_later), laterColor, false);
+        laterBtn.setOnClickListener(v -> {
+            MyTracker.trackEvent("ReviewPromptLater");
+            dismissDialog();
+        });
+
+        // "Rate" button — prominent green
+        Button rateBtn = createDialogButton(
+                getString(R.string.review_prompt_rate), rateColor, true);
+        rateBtn.setOnClickListener(v -> {
+            Storage.setReviewDone(true);
+            MyTracker.trackEvent("ReviewPromptAccepted");
+            dismissDialog();
+            launchMarket();
+        });
+
+        buttonRow.addView(neverBtn, btnParams);
+        buttonRow.addView(laterBtn, btnParams);
+        buttonRow.addView(rateBtn, btnParams);
+        content.addView(buttonRow);
+
+        // --- Create and show the Dialog ---
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(content);
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+
+        // Make the dialog window background transparent so the rounded
+        // corners of our content layout are visible.
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            // Width: 90% of screen, wrap content height
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.width = (int) (getResources().getDisplayMetrics().widthPixels * 0.88);
+            lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            window.setAttributes(lp);
+        }
+
+        reviewDialog = dialog;
+        dialog.show();
+    }
+
+    /** Reference to the current review dialog, so dismissDialog() can close it. */
+    private Dialog reviewDialog = null;
+
+    private void dismissDialog() {
+        if (reviewDialog != null && reviewDialog.isShowing()) {
+            reviewDialog.dismiss();
+            reviewDialog = null;
+        }
+    }
+
+    /**
+     * Create a styled button for the review dialog.
+     * @param text       Button label
+     * @param color      Background color (or border color if prominent=false)
+     * @param prominent  If true: filled background with white text.
+     *                   If false: outline style with colored text.
+     */
+    private Button createDialogButton(String text, int color, boolean prominent) {
+        Button btn = new Button(this);
+        btn.setText(text);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        btn.setAllCaps(false);
+        btn.setPadding(dpToPx(8), dpToPx(10), dpToPx(8), dpToPx(10));
+        btn.setMinimumHeight(dpToPx(44));
+
+        GradientDrawable btnBg = new GradientDrawable();
+        btnBg.setCornerRadius(dpToPx(12));
+
+        if (prominent) {
+            btnBg.setColor(color);
+            btn.setTextColor(Color.WHITE);
+            btn.setTypeface(null, Typeface.BOLD);
+        } else {
+            btnBg.setColor(Color.parseColor("#22334A")); // subtle dark fill
+            btnBg.setStroke(dpToPx(1), color);
+            btn.setTextColor(color);
+        }
+
+        // Use setBackground on API 16+
+        btn.setBackground(btnBg);
+        return btn;
+    }
+
+    /** Convert dp to pixels. */
+    private int dpToPx(int dp) {
+        return (int) (dp * getResources().getDisplayMetrics().density + 0.5f);
     }
 
     @Override

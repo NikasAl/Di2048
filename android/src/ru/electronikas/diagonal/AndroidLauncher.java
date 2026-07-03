@@ -2,8 +2,10 @@ package ru.electronikas.diagonal;
 
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
@@ -67,6 +69,86 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
         adController.initAd();
 
         setContentView(layout);
+
+        // Register debug BroadcastReceiver for testing the smart review prompt.
+        // Usage:
+        //   adb shell am broadcast -a ru.electronikas.diagonal.DEBUG_REVIEW \
+        //     --es action "reset" -p ru.electronikas.diagonal
+        //   adb shell am broadcast -a ru.electronikas.diagonal.DEBUG_REVIEW \
+        //     --es action "set_loyal" -p ru.electronikas.diagonal
+        //   adb shell am broadcast -a ru.electronikas.diagonal.DEBUG_REVIEW \
+        //     --es action "trigger" -p ru.electronikas.diagonal
+        registerReceiver(debugReviewReceiver,
+                new IntentFilter("ru.electronikas.diagonal.DEBUG_REVIEW"),
+                Context.RECEIVER_EXPORTED);
+    }
+
+    /**
+     * Debug receiver for testing the smart review prompt without waiting
+     * 2 days / 3 launches / 3 games.
+     *
+     * Commands (via 'adb shell am broadcast'):
+     *   action=reset       — clear all review tracking (launchCount, gamesCompleted,
+     *                        firstLaunchTime, reviewRequestCount, etc.) so the
+     *                        prompt can fire again from scratch.
+     *   action=set_loyal   — set launchCount=5, gamesCompleted=5, firstLaunchTime=3
+     *                        days ago, clear reviewDeclined/reviewDone. This makes
+     *                        shouldPromptForReview() return true on the next trigger.
+     *   action=trigger     — force-show the review dialog NOW, bypassing all criteria.
+     *                        Useful for verifying the dialog UI + store detection.
+     */
+    private final BroadcastReceiver debugReviewReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String action = intent.getStringExtra("action");
+            if (action == null) action = "trigger";
+
+            switch (action) {
+                case "reset":
+                    // Clear all review-related prefs
+                    Storage.setReviewDeclined(false);
+                    Storage.setReviewDone(false);
+                    Storage.recordReviewRequest(); // resets lastRequestTime to now
+                    // Reset tracking counters
+                    Storage.resetReviewTracking();
+                    Toast.makeText(context, "Review tracking reset", Toast.LENGTH_SHORT).show();
+                    break;
+
+                case "set_loyal":
+                    // Set loyal-player values so shouldPromptForReview() returns true
+                    Storage.setReviewDeclined(false);
+                    Storage.setReviewDone(false);
+                    Storage.resetReviewTracking();
+                    Storage.setLoyalForTesting();
+                    Toast.makeText(context, "Set loyal player for review test", Toast.LENGTH_SHORT).show();
+                    break;
+
+                case "trigger":
+                    // Force-show the dialog regardless of criteria
+                    runOnUiThread(() -> {
+                        Storage.setReviewDeclined(false);
+                        Storage.setReviewDone(false);
+                        Storage.resetReviewLastRequestTime();
+                        maybePromptReview();
+                    });
+                    Toast.makeText(context, "Triggering review prompt", Toast.LENGTH_SHORT).show();
+                    break;
+
+                default:
+                    Toast.makeText(context, "Unknown action: " + action, Toast.LENGTH_SHORT).show();
+                    break;
+            }
+        }
+    };
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        try {
+            unregisterReceiver(debugReviewReceiver);
+        } catch (IllegalArgumentException e) {
+            // Receiver wasn't registered — ignore
+        }
     }
 
     @Override

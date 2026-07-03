@@ -204,12 +204,42 @@ public class Storage {
         getPrefs().flush();
     }
 
+    // ===== Debug helpers for testing the smart review prompt =====
+
+    /** Reset all review tracking counters to zero. */
+    public static void resetReviewTracking() {
+        getPrefs().putInteger(LAUNCH_COUNT_KEY, 0);
+        getPrefs().putInteger(GAMES_COMPLETED_KEY, 0);
+        getPrefs().putLong(FIRST_LAUNCH_TIME_KEY, 0);
+        getPrefs().putInteger(REVIEW_REQUEST_COUNT_KEY, 0);
+        getPrefs().putLong(REVIEW_LAST_REQUEST_TIME_KEY, 0);
+        getPrefs().putBoolean(REVIEW_DECLINED_KEY, false);
+        getPrefs().putBoolean(REVIEW_DONE_KEY, false);
+        getPrefs().flush();
+    }
+
+    /** Set loyal-player values so shouldPromptForReview() returns true. */
+    public static void setLoyalForTesting() {
+        long threeDaysAgo = System.currentTimeMillis() - 3L * 24 * 60 * 60 * 1000;
+        getPrefs().putLong(FIRST_LAUNCH_TIME_KEY, threeDaysAgo);
+        getPrefs().putInteger(LAUNCH_COUNT_KEY, 5);
+        getPrefs().putInteger(GAMES_COMPLETED_KEY, 5);
+        getPrefs().putLong(REVIEW_LAST_REQUEST_TIME_KEY, 0); // never asked
+        getPrefs().flush();
+    }
+
+    /** Reset the last-request timestamp so the 7-day cooldown is cleared. */
+    public static void resetReviewLastRequestTime() {
+        getPrefs().putLong(REVIEW_LAST_REQUEST_TIME_KEY, 0);
+        getPrefs().flush();
+    }
+
     /**
      * Check whether the player is 'loyal enough' to be asked for a review.
      * Criteria (ALL must be true):
      *   - launchCount >= 3        (played at least 3 sessions)
      *   - daysSinceFirstLaunch >= 2  (at least 2 days since first install)
-     *   - gamesCompleted >= 5     (finished at least 5 games)
+     *   - gamesCompleted >= 3     (finished at least 3 games)
      *   - !reviewDeclined          (hasn't clicked 'Never ask again')
      *   - !reviewDone              (hasn't already rated)
      *   - daysSinceLastRequest >= 7 OR never asked before
@@ -229,7 +259,7 @@ public class Storage {
 
         return launches >= 3
                 && daysSinceFirstLaunch >= 2
-                && games >= 5
+                && games >= 3
                 && daysSinceLastRequest >= 7;
     }
 }

@@ -258,8 +258,8 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
         int titleColor = Color.parseColor("#FFFFFF");
         int msgColor = Color.parseColor("#B0BEC5");      // light blue-gray
         int rateColor = Color.parseColor("#4CAF50");     // green
-        int laterColor = Color.parseColor("#37474F");    // dark blue-gray
-        int neverColor = Color.parseColor("#546E7A");    // muted gray-blue
+        int laterColor = Color.parseColor("#FFFFFF");    // white — was too dark to read
+        int neverColor = Color.parseColor("#FFFFFF");    // white — was too dark to read
         int cornerRadius = dpToPx(24);
 
         // --- Build the rounded background drawable ---
@@ -402,8 +402,8 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
             btn.setTextColor(Color.WHITE);
             btn.setTypeface(null, Typeface.BOLD);
         } else {
-            btnBg.setColor(Color.parseColor("#22334A")); // subtle dark fill
-            btnBg.setStroke(dpToPx(1), color);
+            btnBg.setColor(Color.parseColor("#2D4060")); // brighter dark blue fill (was #22334A)
+            btnBg.setStroke(dpToPx(1), Color.parseColor("#5A7AA0")); // brighter outline
             btn.setTextColor(color);
         }
 

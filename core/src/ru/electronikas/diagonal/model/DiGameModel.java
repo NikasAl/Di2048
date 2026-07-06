@@ -30,12 +30,22 @@ public class DiGameModel implements Json.Serializable {
     private int[][] prevCells = null;
     private int prevScore = 0;
 
+    /**
+     * P1-fix: guards against firing NewRecordAction more than once per game
+     * session. After the first new-record event, this flag is set to true
+     * so subsequent score increases (which still beat the record) don't
+     * trigger another 'New Record!' popup + review prompt. Reset to false
+     * when a new game starts (in the constructor) or on undo.
+     */
+    private boolean newRecordShownThisGame = false;
+
     List<DiAction> stepActions = new ArrayList<DiAction>();
 
     public DiGameModel(Integer FIELD_SIZE) {
         this();
         this.FIELD_SIZE = FIELD_SIZE;
         cells = new int[FIELD_SIZE][FIELD_SIZE];
+        newRecordShownThisGame = false;
     }
 
     public DiGameModel() {
@@ -186,6 +196,13 @@ public class DiGameModel implements Json.Serializable {
             score += cellModels.get(0).value*2;
             if(score > Storage.getRecord()) {
                 Storage.saveScoreAsRecord(score);
+                // P1-fix: fire NewRecordAction only ONCE per game session.
+                // After the first new-record event, subsequent merges that
+                // also beat the record won't re-trigger the popup.
+                if (!newRecordShownThisGame) {
+                    stepActions.add(new NewRecordAction(score));
+                    newRecordShownThisGame = true;
+                }
             }
             stepActions.add(new ScoreAnimationAction(cellModels.get(0).value*2, cellModels.get(0).pos));
         }

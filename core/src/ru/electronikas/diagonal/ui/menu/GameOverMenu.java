@@ -72,6 +72,18 @@ public class GameOverMenu {
 
         // P1-4: maybe show interstitial (frequency-capped inside AdController)
         Di2048Game.game.platformListener.onGameOver();
+
+        // Smart review: track game completion, then maybe prompt for review.
+        // We add a 1.5s delay so the interstitial (if any) shows first, and
+        // the user has time to see the game-over screen before the dialog.
+        Storage.trackGameCompleted();
+        com.badlogic.gdx.utils.Timer.schedule(
+                new com.badlogic.gdx.utils.Timer.Task() {
+                    @Override
+                    public void run() {
+                        Di2048Game.game.platformListener.maybePromptReview();
+                    }
+                }, 1.5f);
     }
 
     private Actor tryAgaingButton() {

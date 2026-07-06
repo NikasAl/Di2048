@@ -124,6 +124,11 @@ public class DesktopLauncher implements PlatformListener {
         }
 
         @Override
+        public void maybePromptReview() {
+                // Desktop dev stub: no review prompt on desktop
+        }
+
+        @Override
         public void trackEvent(String eventId) {
         }
 }

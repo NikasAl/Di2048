@@ -10,4 +10,5 @@ public enum ActType {
     gameOver,
     gameContinue,
     scoreAnimation,
+    newRecord,
 }

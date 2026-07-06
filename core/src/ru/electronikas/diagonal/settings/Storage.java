@@ -129,4 +129,137 @@ public class Storage {
     public static void setFieldType(int fieldType) {
         saveParam(ActiveRes.gameFieldType, fieldType);
     }
+
+    // ===== Smart review prompt: loyalty tracking =====
+
+    private static final String LAUNCH_COUNT_KEY = "launchCount";
+    private static final String FIRST_LAUNCH_TIME_KEY = "firstLaunchTime";
+    private static final String GAMES_COMPLETED_KEY = "gamesCompleted";
+    private static final String REVIEW_REQUEST_COUNT_KEY = "reviewRequestCount";
+    private static final String REVIEW_LAST_REQUEST_TIME_KEY = "reviewLastRequestTime";
+    private static final String REVIEW_DECLINED_KEY = "reviewDeclined";
+    private static final String REVIEW_DONE_KEY = "reviewDone";
+
+    /** Increment launch counter; set firstLaunchTime on the very first call. */
+    public static void trackAppLaunch() {
+        long now = System.currentTimeMillis();
+        if (getPrefs().getLong(FIRST_LAUNCH_TIME_KEY, 0) == 0) {
+            getPrefs().putLong(FIRST_LAUNCH_TIME_KEY, now);
+        }
+        int count = getPrefs().getInteger(LAUNCH_COUNT_KEY, 0);
+        getPrefs().putInteger(LAUNCH_COUNT_KEY, count + 1);
+        getPrefs().flush();
+    }
+
+    /** Increment games-completed counter. Called on every game-over. */
+    public static void trackGameCompleted() {
+        int count = getPrefs().getInteger(GAMES_COMPLETED_KEY, 0);
+        getPrefs().putInteger(GAMES_COMPLETED_KEY, count + 1);
+        getPrefs().flush();
+    }
+
+    public static int getLaunchCount() {
+        return getPrefs().getInteger(LAUNCH_COUNT_KEY, 0);
+    }
+
+    public static long getFirstLaunchTime() {
+        return getPrefs().getLong(FIRST_LAUNCH_TIME_KEY, 0);
+    }
+
+    public static int getGamesCompleted() {
+        return getPrefs().getInteger(GAMES_COMPLETED_KEY, 0);
+    }
+
+    public static boolean isReviewDeclined() {
+        return getPrefs().getBoolean(REVIEW_DECLINED_KEY, false);
+    }
+
+    public static boolean isReviewDone() {
+        return getPrefs().getBoolean(REVIEW_DONE_KEY, false);
+    }
+
+    public static int getReviewRequestCount() {
+        return getPrefs().getInteger(REVIEW_REQUEST_COUNT_KEY, 0);
+    }
+
+    public static long getReviewLastRequestTime() {
+        return getPrefs().getLong(REVIEW_LAST_REQUEST_TIME_KEY, 0);
+    }
+
+    public static void setReviewDeclined(boolean declined) {
+        getPrefs().putBoolean(REVIEW_DECLINED_KEY, declined);
+        getPrefs().flush();
+    }
+
+    public static void setReviewDone(boolean done) {
+        getPrefs().putBoolean(REVIEW_DONE_KEY, done);
+        getPrefs().flush();
+    }
+
+    /** Record that we asked for a review (increment count + set timestamp). */
+    public static void recordReviewRequest() {
+        int count = getPrefs().getInteger(REVIEW_REQUEST_COUNT_KEY, 0);
+        getPrefs().putInteger(REVIEW_REQUEST_COUNT_KEY, count + 1);
+        getPrefs().putLong(REVIEW_LAST_REQUEST_TIME_KEY, System.currentTimeMillis());
+        getPrefs().flush();
+    }
+
+    // ===== Debug helpers for testing the smart review prompt =====
+
+    /** Reset all review tracking counters to zero. */
+    public static void resetReviewTracking() {
+        getPrefs().putInteger(LAUNCH_COUNT_KEY, 0);
+        getPrefs().putInteger(GAMES_COMPLETED_KEY, 0);
+        getPrefs().putLong(FIRST_LAUNCH_TIME_KEY, 0);
+        getPrefs().putInteger(REVIEW_REQUEST_COUNT_KEY, 0);
+        getPrefs().putLong(REVIEW_LAST_REQUEST_TIME_KEY, 0);
+        getPrefs().putBoolean(REVIEW_DECLINED_KEY, false);
+        getPrefs().putBoolean(REVIEW_DONE_KEY, false);
+        getPrefs().flush();
+    }
+
+    /** Set loyal-player values so shouldPromptForReview() returns true. */
+    public static void setLoyalForTesting() {
+        long threeDaysAgo = System.currentTimeMillis() - 3L * 24 * 60 * 60 * 1000;
+        getPrefs().putLong(FIRST_LAUNCH_TIME_KEY, threeDaysAgo);
+        getPrefs().putInteger(LAUNCH_COUNT_KEY, 5);
+        getPrefs().putInteger(GAMES_COMPLETED_KEY, 5);
+        getPrefs().putLong(REVIEW_LAST_REQUEST_TIME_KEY, 0); // never asked
+        getPrefs().flush();
+    }
+
+    /** Reset the last-request timestamp so the 7-day cooldown is cleared. */
+    public static void resetReviewLastRequestTime() {
+        getPrefs().putLong(REVIEW_LAST_REQUEST_TIME_KEY, 0);
+        getPrefs().flush();
+    }
+
+    /**
+     * Check whether the player is 'loyal enough' to be asked for a review.
+     * Criteria (ALL must be true):
+     *   - launchCount >= 3        (played at least 3 sessions)
+     *   - daysSinceFirstLaunch >= 2  (at least 2 days since first install)
+     *   - gamesCompleted >= 3     (finished at least 3 games)
+     *   - !reviewDeclined          (hasn't clicked 'Never ask again')
+     *   - !reviewDone              (hasn't already rated)
+     *   - daysSinceLastRequest >= 7 OR never asked before
+     */
+    public static boolean shouldPromptForReview() {
+        if (isReviewDeclined() || isReviewDone()) return false;
+
+        int launches = getLaunchCount();
+        int games = getGamesCompleted();
+        long firstLaunch = getFirstLaunchTime();
+        long now = System.currentTimeMillis();
+
+        long daysSinceFirstLaunch = (now - firstLaunch) / (1000L * 60 * 60 * 24);
+        long lastRequest = getReviewLastRequestTime();
+        long daysSinceLastRequest = lastRequest == 0 ? Long.MAX_VALUE
+                : (now - lastRequest) / (1000L * 60 * 60 * 24);
+
+        return launches >= 3
+                && daysSinceFirstLaunch >= 2
+                && games >= 3
+                && daysSinceLastRequest >= 7;
+    }
 }

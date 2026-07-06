@@ -269,6 +269,18 @@ public class LevelField {
                         staticPanel.animatePlusScore(diAction.getValue(), diAction.newPos());
                     }
                     break;
+
+                case newRecord:
+                    // P1-fix: show 'New Record!' toast and trigger smart review prompt.
+                    // The NewRecordAction is fired only ONCE per game session (guarded
+                    // by DiGameModel.newRecordShownThisGame), so this won't spam on
+                    // every subsequent merge that also beats the record.
+                    Gdx.app.log("LevelField", "New Record! score=" + diAction.getValue());
+                    // Show a floating 'New Record!' label at the top of the board
+                    showNewRecordToast(diAction.getValue());
+                    // Trigger the smart review prompt (checks loyalty criteria internally)
+                    Di2048Game.game.platformListener.maybePromptReview();
+                    break;
             }
 
         }
@@ -310,6 +322,41 @@ public class LevelField {
 
     public void onMove(Dir dir) {
         applyActions(diGameModel.onMove(dir, false));
+    }
+
+    /**
+     * P1-fix: show a 'New Record!' floating label at the center of the screen
+     * that fades out after 2 seconds. Uses the i18n key 'newRecord' from
+     * gameBundle.properties.
+     */
+    private void showNewRecordToast(int score) {
+        try {
+            com.badlogic.gdx.scenes.scene2d.ui.Label toast =
+                    new com.badlogic.gdx.scenes.scene2d.ui.Label(
+                            Di2048Game.game.bdl().get("newRecord") + " " + score,
+                            Di2048Game.game.getUiSkin());
+            toast.setAlignment(com.badlogic.gdx.utils.Align.center);
+            toast.setFontScale(1.5f);
+            float x = (Gdx.graphics.getWidth() - toast.getPrefWidth()) / 2f;
+            float y = (Gdx.graphics.getHeight() + CellModel.size * DiGameModel.FIELD_SIZE + DY) / 2f;
+            toast.setPosition(x, y);
+            toast.setColor(com.badlogic.gdx.graphics.Color.YELLOW);
+            stage.addActor(toast);
+            // Fade out after 2 seconds, then remove
+            toast.addAction(com.badlogic.gdx.scenes.scene2d.actions.Actions.sequence(
+                    com.badlogic.gdx.scenes.scene2d.actions.Actions.delay(2f),
+                    com.badlogic.gdx.scenes.scene2d.actions.Actions.fadeOut(0.5f),
+                    new com.badlogic.gdx.scenes.scene2d.Action() {
+                        @Override
+                        public boolean act(float delta) {
+                            toast.remove();
+                            return true;
+                        }
+                    }
+            ));
+        } catch (Throwable t) {
+            Gdx.app.error("LevelField", "showNewRecordToast failed", t);
+        }
     }
 
 /*

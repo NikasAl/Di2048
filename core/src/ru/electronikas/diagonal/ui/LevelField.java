@@ -336,9 +336,10 @@ public class LevelField {
                             Di2048Game.game.bdl().get("newRecord") + " " + score,
                             Di2048Game.game.getUiSkin());
             toast.setAlignment(com.badlogic.gdx.utils.Align.center);
-            toast.setFontScale(1.5f);
+            toast.setFontScale(0.7f);
+            toast.pack();
             float x = (Gdx.graphics.getWidth() - toast.getPrefWidth()) / 2f;
-            float y = (Gdx.graphics.getHeight() + CellModel.size * DiGameModel.FIELD_SIZE + DY) / 2f;
+            float y = DY + CellModel.size * DiGameModel.FIELD_SIZE;
             toast.setPosition(x, y);
             toast.setColor(com.badlogic.gdx.graphics.Color.YELLOW);
             stage.addActor(toast);

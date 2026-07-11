@@ -64,6 +64,11 @@ public class SettingsMenu {
         rateMenu.row().height(h / 10);
         rateMenu.add(rateButton(realW)).colspan(4).pad(padg).width(realW);
 
+        // Share with friends — placed after Rate so the user sees it alongside
+        // the other 'spread the word' action.
+        rateMenu.row().height(h / 10);
+        rateMenu.add(shareButton()).colspan(4).pad(padg).width(realW);
+
         // P0-9: removed payForOneDayAdsRemovingButton (RuStore Billing removed)
 
         rateMenu.row().height(h / 10);
@@ -86,15 +91,15 @@ public class SettingsMenu {
     }
 
     private Actor shareButton() {
-        TextButton rateBut = new TextButton(Di2048Game.game.bdl().get("share"),
+        TextButton shareBut = new TextButton(Di2048Game.game.bdl().get("share"),
                 uiSkin.get("green-but", TextButton.TextButtonStyle.class));
-        rateBut.getLabel().setFontScale(scaleForButtons);
-        rateBut.addListener(new ClickListener() {
+        shareBut.getLabel().setFontScale(scaleForButtons);
+        shareBut.addListener(new ClickListener() {
             public void clicked(InputEvent event, float x, float y) {
                 animateHideAndShare();
             }
         });
-        return rateBut;
+        return shareBut;
     }
 
     private Actor rateButton(float width) {

@@ -5,6 +5,7 @@
     <string name="onExitToast">After ad. press again to exit</string>
 
     <string name="share_text">Playing 2048 Numbers! Try to beat my score:</string>
+    <string name="share_score_label">My best score:</string>
     <string name="share_via">Share via</string>
 
     <!-- Smart review prompt -->

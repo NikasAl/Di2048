@@ -5,6 +5,7 @@
     <string name="onExitToast">Нажимте еще раз после рекламы</string>
 
     <string name="share_text">Играю в 2048 Цифры! Попробуй побить мой счёт:</string>
+    <string name="share_score_label">Мой лучший счёт:</string>
     <string name="share_via">Поделиться через</string>
 
     <!-- Smart review prompt -->

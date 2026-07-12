@@ -181,9 +181,18 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
     public void share() {
         MyTracker.trackEvent("ShareClicked");
 
-        // Build the share text with the correct store link.
+        // Read current score and record from libGDX preferences (same prefs as Storage).
+        com.badlogic.gdx.Preferences prefs = Gdx.app.getPreferences("prefs_di2048");
+        int fieldType = prefs.getInteger("gameFieldType", 4);
+        int record = prefs.getInteger("record" + fieldType, 0);
+
+        // Build share text: base message + score/record + store link.
         String storeUrl = getStoreShareUrl();
-        String shareBody = getString(R.string.share_text) + "\n" + storeUrl;
+        String shareBody = getString(R.string.share_text)
+                + "\n"
+                + getString(R.string.share_score_label) + " " + record
+                + "\n"
+                + storeUrl;
 
         Intent sharingIntent = new Intent(Intent.ACTION_SEND);
         sharingIntent.setType("text/plain");
@@ -199,7 +208,6 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
                 sharingIntent.putExtra(android.content.Intent.EXTRA_STREAM, screenshotUri);
             }
         } catch (Exception e) {
-            // Screenshot not available — share text only
             Gdx.app.log("AndroidLauncher", "Screenshot not available for share: " + e.getMessage());
         }
 

@@ -92,10 +92,13 @@ public class Utils {
         Pixmap pixmap = new Pixmap(Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight(), Pixmap.Format.RGBA8888);
         BufferUtils.copy(pixels, 0, pixmap.getPixels(), pixels.length);
 
-//        Pixmap temp = new Pixmap(pixmap.getWidth() / 3, pixmap.getHeight() / 3, pixmap.getFormat());
-//        temp.drawPixmap(pixmap, 0, 0, pixmap.getWidth(), pixmap.getHeight(), 0, 0, temp.getWidth() - 1, temp.getHeight() - 1);
-
-        PixmapIO.writePNG(Gdx.files.external("mypixmap.png"), pixmap);
+        // P1-fix: use Gdx.files.local (internal app storage) instead of
+        // Gdx.files.external (external storage). On Android 10+ external storage
+        // is restricted (Scoped Storage), and the file written to external wasn't
+        // accessible from AndroidLauncher.getFileStreamPath() which reads internal
+        // storage. Using local = internal storage makes the screenshot available
+        // to the share Intent.
+        PixmapIO.writePNG(Gdx.files.local("mypixmap.png"), pixmap);
         pixmap.dispose();
     }
 }

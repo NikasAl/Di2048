@@ -203,9 +203,13 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
         try {
             java.io.File screenshotFile = getFileStreamPath("mypixmap.png");
             if (screenshotFile.exists() && screenshotFile.length() > 0) {
-                Uri screenshotUri = Uri.fromFile(screenshotFile);
+                // Android 7+ requires FileProvider for sharing file:// URIs via Intent.
+                // Using content:// URI through FileProvider.
+                Uri screenshotUri = androidx.core.content.FileProvider.getUriForFile(
+                        this, getPackageName() + ".fileprovider", screenshotFile);
                 sharingIntent.setType("image/*");
                 sharingIntent.putExtra(android.content.Intent.EXTRA_STREAM, screenshotUri);
+                sharingIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             }
         } catch (Exception e) {
             Gdx.app.log("AndroidLauncher", "Screenshot not available for share: " + e.getMessage());

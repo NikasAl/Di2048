@@ -24,6 +24,7 @@ import android.widget.RelativeLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.backends.android.AndroidApplication;
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration;
 import com.my.tracker.MyTracker;
@@ -178,15 +179,59 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
 
     @Override
     public void share() {
-        Uri screenshotUri = Uri.fromFile(getFileStreamPath("mypixmap.png"));
+        MyTracker.trackEvent("ShareClicked");
+
+        // Read current score and record from libGDX preferences (same prefs as Storage).
+        com.badlogic.gdx.Preferences prefs = Gdx.app.getPreferences("prefs_di2048");
+        int fieldType = prefs.getInteger("gameFieldType", 4);
+        int record = prefs.getInteger("record" + fieldType, 0);
+
+        // Build share text: base message + score/record + store link.
+        String storeUrl = getStoreShareUrl();
+        String shareBody = getString(R.string.share_text)
+                + "\n"
+                + getString(R.string.share_score_label) + " " + record
+                + "\n"
+                + storeUrl;
+
         Intent sharingIntent = new Intent(Intent.ACTION_SEND);
-        sharingIntent.setType("image/png");
-        String shareBody = "" + getText(R.string.share_text) +
-                getText(R.string.referer_share);
-        sharingIntent.putExtra(android.content.Intent.EXTRA_SUBJECT, getText(R.string.app_name));
+        sharingIntent.setType("text/plain");
+        sharingIntent.putExtra(android.content.Intent.EXTRA_SUBJECT, getString(R.string.app_name));
         sharingIntent.putExtra(android.content.Intent.EXTRA_TEXT, shareBody);
-        sharingIntent.putExtra(android.content.Intent.EXTRA_STREAM, screenshotUri);
-        startActivity(Intent.createChooser(sharingIntent, "Share via"));
+
+        // Try to attach a screenshot if it exists.
+        try {
+            java.io.File screenshotFile = getFileStreamPath("mypixmap.png");
+            if (screenshotFile.exists() && screenshotFile.length() > 0) {
+                // Android 7+ requires FileProvider for sharing file:// URIs via Intent.
+                // Using content:// URI through FileProvider.
+                Uri screenshotUri = androidx.core.content.FileProvider.getUriForFile(
+                        this, getPackageName() + ".fileprovider", screenshotFile);
+                sharingIntent.setType("image/*");
+                sharingIntent.putExtra(android.content.Intent.EXTRA_STREAM, screenshotUri);
+                sharingIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+        } catch (Exception e) {
+            Gdx.app.log("AndroidLauncher", "Screenshot not available for share: " + e.getMessage());
+        }
+
+        startActivity(Intent.createChooser(sharingIntent, getString(R.string.share_via)));
+    }
+
+    /**
+     * Get the store URL for sharing, auto-detecting which store is installed.
+     * Priority: RuStore > Google Play > generic market web URL.
+     */
+    private String getStoreShareUrl() {
+        String packageName = getPackageName();
+        if (isPackageInstalled("ru.rustore.sdk")) {
+            return "https://apps.rustore.ru/app/" + packageName;
+        }
+        if (isPackageInstalled("com.android.vending")) {
+            return "https://play.google.com/store/apps/details?id=" + packageName;
+        }
+        // Fallback: Google Play web URL (works in any browser)
+        return "https://play.google.com/store/apps/details?id=" + packageName;
     }
 
     @Override

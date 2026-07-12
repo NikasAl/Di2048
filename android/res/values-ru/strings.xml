@@ -4,7 +4,9 @@
     <string name="app_name">2048 + Цифры</string>
     <string name="onExitToast">Нажимте еще раз после рекламы</string>
 
-    <string name="share_text">Новый рекорд в игре 2048! \n Попробуй побить его! Скачай игру из Google Play: \n</string>
+    <string name="share_text">Играю в 2048 Цифры! Попробуй побить мой счёт:</string>
+    <string name="share_score_label">Мой лучший счёт:</string>
+    <string name="share_via">Поделиться через</string>
 
     <!-- Smart review prompt -->
     <string name="review_prompt_title">Нравится игра?</string>

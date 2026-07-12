@@ -71,6 +71,9 @@ project(":android") {
         // MyTracker — обновляем
         implementation 'com.my.tracker:mytracker-sdk:3.4.0'
 
+        // AndroidX Core — needed for FileProvider (share screenshot)
+        implementation 'androidx.core:core:1.13.1'
+
         // AdMob и RuStore Billing — полностью удалены (P0-7, P0-8)
     }
 }

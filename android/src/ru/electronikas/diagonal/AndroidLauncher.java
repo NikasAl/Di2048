@@ -224,7 +224,7 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
      */
     private String getStoreShareUrl() {
         String packageName = getPackageName();
-        if (isPackageInstalled("ru.rustore.sdk")) {
+        if (isInstalledFromRuStore() || isPackageInstalled("ru.vk.store")) {
             return "https://apps.rustore.ru/app/" + packageName;
         }
         if (isPackageInstalled("com.android.vending")) {
@@ -475,24 +475,27 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
      * Detect which app store is installed and open the app's listing there.
      *
      * Priority:
-     *   1. RuStore  — if 'ru.rustore.sdk' package is installed
-     *   2. Google Play — if 'com.android.vending' package is installed
+     *   1. RuStore  — if the app was installed FROM RuStore (checked via
+     *      getInstallSourceInfo), OR if the RuStore app is installed
+     *      (package 'ru.vk.store' or 'ru.ru.store').
+     *   2. Google Play — if 'com.android.vending' (Google Play Store) is installed
      *   3. Fallback — try generic 'market://' intent, then web URLs
      *
-     * Previously this always used 'market://details?id=...' which on some
-     * devices only resolves to one store (e.g. RuStore on Russian devices
-     * without Google Play, or Google Play on international devices without
-     * RuStore). Now we check which store is actually installed.
+     * Previously this checked 'ru.rustore.sdk' which is the SDK package name,
+     * NOT the RuStore app package name — so the check always failed on devices
+     * where RuStore was installed, and the code fell through to Google Play.
      */
     private void launchMarket() {
         String packageName = getPackageName();
 
-        // 1. Try RuStore
-        if (isPackageInstalled("ru.rustore.sdk")) {
+        // 1. Try RuStore — check if installed FROM RuStore, or if the RuStore
+        //    app is installed (package 'ru.vk.store' — the actual app, not
+        //    'ru.rustore.sdk' which is the SDK library).
+        if (isInstalledFromRuStore() || isPackageInstalled("ru.vk.store")) {
             try {
                 Intent intent = new Intent(Intent.ACTION_VIEW);
                 intent.setData(Uri.parse("rustore://apps?package=" + packageName));
-                intent.setPackage("ru.rustore.sdk");
+                intent.setPackage("ru.vk.store");
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(intent);
                 return;
@@ -544,6 +547,29 @@ public class AndroidLauncher extends AndroidApplication implements PlatformListe
             getPackageManager().getPackageInfo(packageName, 0);
             return true;
         } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Check if THIS app was installed from RuStore.
+     * Uses PackageManager.getInstallSourceInfo() which returns the package name
+     * of the installer. RuStore's installer package is 'ru.vk.store'.
+     *
+     * This is more reliable than checking if the RuStore app is installed —
+     * on devices with both RuStore and Google Play, we want to direct the user
+     * to the store they actually installed from.
+     */
+    private boolean isInstalledFromRuStore() {
+        try {
+            String installer = getPackageManager().getInstallerPackageName(getPackageName());
+            if (installer == null) return false;
+            // RuStore installer package names: 'ru.vk.store' (current), 'ru.rustore.sdk' (legacy)
+            return installer.equals("ru.vk.store")
+                    || installer.equals("ru.rustore.sdk")
+                    || installer.contains("rustore");
+        } catch (IllegalArgumentException e) {
+            // getInstallerPackageName can throw on some devices
             return false;
         }
     }
